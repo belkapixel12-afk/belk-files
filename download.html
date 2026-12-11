@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Скачать Файлы белк</title></head><body>
+<p id="status">Подготавливаем скачивание с Яндекс Диска…</p>
+<p><a href="https://disk.yandex.ru/d/6-0q9CsZ5tsbYg">Если скачивание не началось, открыть файл на Яндекс Диске</a></p>
+<script>
+(async () => {
+  try {
+    const u = 'https://cloud-api.yandex.net/v1/disk/public/resources/download?public_key=' + encodeURIComponent('https://disk.yandex.ru/d/6-0q9CsZ5tsbYg');
+    const r = await fetch(u, { credentials: 'omit' });
+    if (!r.ok) throw new Error('download unavailable');
+    const {href} = await r.json();
+    if (!href || !href.startsWith('https://downloader.disk.yandex.ru/')) throw new Error('invalid link');
+    document.getElementById('status').textContent = 'Скачивание начинается…';
+    window.location.replace(href);
+  } catch (_) { document.getElementById('status').textContent = 'Не удалось начать скачивание. Откройте файл по ссылке ниже.'; }
+})();
+</script></body></html>

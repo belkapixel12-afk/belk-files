@@ -63,8 +63,10 @@ function notice(t,error=false){loginStatus.textContent=t;loginStatus.classList.t
 function message(t,error=false){status.textContent=t;status.classList.toggle('error',error)}
 function b64(b){return btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function random(n=32){let a=new Uint8Array(n);crypto.getRandomValues(a);return a}
+async function fetchTimed(url,options,ms=10000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);try{return await fetch(url,{...options,signal:controller.signal})}catch(e){if(e.name==='AbortError')throw Error('Сервис Яндекса долго не отвечает. Проверьте VPN и повторите попытку.');throw Error('Не удалось связаться с сервисом Яндекса. Проверьте VPN и подключение.')}finally{clearTimeout(timer)}}
 async function call(action,values={}, auth=appToken){
- const r=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json',...(auth?{'X-Belk-Session':auth}:{})},body:JSON.stringify({action,...values})});
+ const options={method:'POST',headers:{'Content-Type':'application/json',...(auth?{'X-Belk-Session':auth}:{})},body:JSON.stringify({action,...values})};
+ const r=await (['me','users','metadata','login','connect'].includes(action)?fetchTimed(API,options):fetch(API,options));
  let d={};try{d=await r.json()}catch(_){};if(!r.ok){let e=Error(d.error||'Ошибка сервиса доступа.');e.status=r.status;throw e}return d
 }
 async function begin(mode){
@@ -78,7 +80,7 @@ async function finish(){
  let u=new URL(location.href),code=u.searchParams.get('code'),err=u.searchParams.get('error');if(!code&&!err)return false;
  let saved;try{saved=JSON.parse(sessionStorage.getItem('belk_auth')||'null')}catch(_){}sessionStorage.removeItem('belk_auth');history.replaceState(null,'',location.pathname);
  if(err||!saved||!saved.state||saved.state!==u.searchParams.get('state')||!saved.verifier){notice('Вход отменён или не удалось его подтвердить.',true);return true}
- try{notice('Проверяем вход…');const r=await fetch('https://oauth.yandex.ru/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:saved.mode==='connect'?DISK_CLIENT:LOGIN_CLIENT,code_verifier:saved.verifier})});
+ try{notice('Проверяем вход…');const r=await fetchTimed('https://oauth.yandex.ru/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:saved.mode==='connect'?DISK_CLIENT:LOGIN_CLIENT,code_verifier:saved.verifier})});
  if(!r.ok)throw Error('Не удалось завершить вход в Яндекс ID.');const data=await r.json();if(!data.access_token)throw Error('Не удалось получить подтверждение входа.');
  if(saved.mode==='connect'){if(!appToken)throw Error('Сначала войдите как владелец.');await call('connect',{oauth:data.access_token});notice('Яндекс Диск подключён.');}
  else{const response=await call('login',{oauth:data.access_token},'');appToken=response.token;localStorage.setItem('belk_app_session',appToken);notice('Вход выполнен.');}
@@ -93,12 +95,13 @@ window.belkDecorate=async list=>{
 };
 async function refreshUser(){
  if(!appToken){clearSession();await init();return}
+ login.disabled=true;login.textContent='Проверяем вход…';
  try{let d=await call('me');user=d.user;document.body.classList.add('owner-active');login.textContent='Выйти';card.classList.toggle('hide',!user.upload);panel.classList.toggle('hide',!user.owner);connect.classList.toggle('hide',!user.owner);
  if(user.owner){connect.textContent=d.connected?'Переподключить Яндекс Диск':'Подключить Яндекс Диск';await loadUsers()}
  notice(user.owner?'Вы вошли как владелец.':`Вы вошли: ${user.email}.`);await init()
- }catch(e){if(e.status===401||e.status===403)clearSession();notice(e.message,true);await init()}
+ }catch(e){if(e.status===401||e.status===403)clearSession();else if(!user)login.textContent='Повторить проверку';notice(e.message,true);await init()}finally{login.disabled=false}
 }
-login.addEventListener('click',async()=>{if(busy)return;if(appToken){try{await call('logout')}catch(_){}clearSession();notice('Вы вышли.');await init()}else begin('login')});
+login.addEventListener('click',async()=>{if(busy)return;if(appToken&&!user){await refreshUser();return}if(appToken){try{await call('logout')}catch(_){}clearSession();notice('Вы вышли.');await init()}else begin('login')});
 connect.addEventListener('click',()=>begin('connect'));
 function checkbox(label, checked){const box=document.createElement('label');box.className='permission-check';const input=document.createElement('input');input.type='checkbox';input.checked=!!checked;box.append(input,document.createTextNode(' '+label));return {box,input}}
 function text(tag,value){const e=document.createElement(tag);e.textContent=value;return e}

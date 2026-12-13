@@ -54,7 +54,7 @@ const PUBLIC='https://disk.yandex.ru/d/uitrcNL4AD0JmQ', BASE='https://cloud-api.
 </script><script>
 (()=>{
 'use strict';
-const API='https://functions.yandexcloud.net/d4e19v7asd6ogvf5dn5o';
+const ACCESS_DIRECT='https://functions.yandexcloud.net/d4e19v7asd6ogvf5dn5o', PROXY='https://belk-access-proxy.belkalohsok.workers.dev', API=PROXY+'/access';
 const LOGIN_CLIENT='cd5d39dfddd940f19aef268c88136456', DISK_CLIENT='1b1a665036ec43858b10f92da236da68', REDIRECT='https://belkapixel12-afk.github.io/belk-files/';
 const login=$('#owner-login'),card=$('#upload-card'),loginStatus=$('#login-status'),fileInput=$('#upload-file'),send=$('#upload-send'),status=$('#upload-status'),progress=$('#upload-progress'),panel=$('#users-panel'),connect=$('#disk-connect');
 let appToken='', user=null, busy=false;
@@ -66,7 +66,7 @@ function random(n=32){let a=new Uint8Array(n);crypto.getRandomValues(a);return a
 async function fetchTimed(url,options,ms=10000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);try{return await fetch(url,{...options,signal:controller.signal})}catch(e){if(e.name==='AbortError')throw Error('Сервис Яндекса долго не отвечает. Проверьте VPN и повторите попытку.');throw Error('Не удалось связаться с сервисом Яндекса. Проверьте VPN и подключение.')}finally{clearTimeout(timer)}}
 async function call(action,values={}, auth=appToken){
  const options={method:'POST',headers:{'Content-Type':'application/json',...(auth?{'X-Belk-Session':auth}:{})},body:JSON.stringify({action,...values})};
- const r=await (['me','users','metadata','login','connect'].includes(action)?fetchTimed(API,options):fetch(API,options));
+ let r;try{r=await (['me','users','metadata','login','connect'].includes(action)?fetchTimed(API,options):fetch(API,options))}catch(e){if(!['me','users','metadata'].includes(action))throw e;r=await fetchTimed(ACCESS_DIRECT,options)}
  let d={};try{d=await r.json()}catch(_){};if(!r.ok){let e=Error(d.error||'Ошибка сервиса доступа.');e.status=r.status;throw e}return d
 }
 async function begin(mode){
@@ -80,7 +80,7 @@ async function finish(){
  let u=new URL(location.href),code=u.searchParams.get('code'),err=u.searchParams.get('error');if(!code&&!err)return false;
  let saved;try{saved=JSON.parse(sessionStorage.getItem('belk_auth')||'null')}catch(_){}sessionStorage.removeItem('belk_auth');history.replaceState(null,'',location.pathname);
  if(err||!saved||!saved.state||saved.state!==u.searchParams.get('state')||!saved.verifier){notice('Вход отменён или не удалось его подтвердить.',true);return true}
- try{notice('Проверяем вход…');const r=await fetchTimed('https://oauth.yandex.ru/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:saved.mode==='connect'?DISK_CLIENT:LOGIN_CLIENT,code_verifier:saved.verifier})});
+ try{notice('Проверяем вход…');const r=await fetchTimed(PROXY+'/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:saved.mode==='connect'?DISK_CLIENT:LOGIN_CLIENT,code_verifier:saved.verifier})});
  if(!r.ok)throw Error('Не удалось завершить вход в Яндекс ID.');const data=await r.json();if(!data.access_token)throw Error('Не удалось получить подтверждение входа.');
  if(saved.mode==='connect'){if(!appToken)throw Error('Сначала войдите как владелец.');await call('connect',{oauth:data.access_token});notice('Яндекс Диск подключён.');}
  else{const response=await call('login',{oauth:data.access_token},'');appToken=response.token;localStorage.setItem('belk_app_session',appToken);notice('Вход выполнен.');}
